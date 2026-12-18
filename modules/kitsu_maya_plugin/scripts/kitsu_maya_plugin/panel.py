@@ -266,6 +266,17 @@ class KitsuPanel(MayaQWidgetDockableMixin, QWidget):
         form.addRow("Project ID", self.project_id_edit)
         form.addRow("API token", self.token_edit)
 
+        self.ffmpeg_edit = QLineEdit()
+        self.ffmpeg_edit.setPlaceholderText("Optional: uses ffmpeg from PATH")
+        self.ffmpeg_edit.setToolTip(
+            "ffmpeg executable (or its folder) used by Publish Capture to "
+            "encode the video. Leave blank to use the ffmpeg on the system "
+            "PATH. Maya can't write H.264 MP4 by itself, so Publish Capture "
+            "needs one of the two."
+        )
+        self.ffmpeg_edit.editingFinished.connect(self._save_settings)
+        form.addRow("ffmpeg", self.ffmpeg_edit)
+
         self.user_welcome_label = QLabel("")
         self.user_welcome_label.setAlignment(Qt.AlignHCenter)
         self.user_welcome_label.setStyleSheet("font-weight: bold;")
@@ -694,6 +705,7 @@ class KitsuPanel(MayaQWidgetDockableMixin, QWidget):
         self.email_edit.setText(values["email"])
         self.project_id_edit.setText(values["project_id"])
         self.token_edit.setText(values["api_token"])
+        self.ffmpeg_edit.setText(values["ffmpeg_path"])
 
     def _save_settings(self):
         settings.save(
@@ -702,6 +714,7 @@ class KitsuPanel(MayaQWidgetDockableMixin, QWidget):
                 "email": self.email_edit.text().strip(),
                 "project_id": self.project_id_edit.text().strip(),
                 "api_token": self.token_edit.text().strip(),
+                "ffmpeg_path": self.ffmpeg_edit.text().strip(),
             }
         )
 

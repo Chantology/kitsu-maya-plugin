@@ -49,11 +49,14 @@ modules/
         maya_scene.py              # scene path, viewport capture, image planes, timeline bookmarks
         video_annotations.py       # per-frame drawover extraction for video previews
         shelf.py                   # optional shelf button ("Kitsu > Add Shelf Button")
-        publish_capture.py         # "Kitsu > Publish Capture": full-scene video export + Kitsu upload
-        capture_dialog.py          # status/comment dialog shown before a Publish Capture export
+        publish_capture.py         # "Kitsu > Publish Capture": gathers the dialog info, builds the job
+        maya_capture.py            # Publish Capture's Maya side: defaults, camera choice, playblast, audio
+        capture_ui.py              # Publish Capture dialog: options, progress, result (shared, Qt)
+        capture_job.py             # Publish Capture pipeline as a tick-driven job (shared)
+        ffmpeg_encode.py           # finds ffmpeg, encodes frames + audio + burn-ins to H.264 MP4 (shared)
+        capture_burnins.py         # studio-editable burn-in text/look for Publish Capture (shared)
         capture_naming.py          # studio review-file naming convention for Publish Capture
-        video_export.py            # PNG sequence -> H.264 MP4 via ffmpeg
-        settings.py                # persists server URL / email / project id / collapsed sections
+        settings.py                # persists server URL / email / project id / ffmpeg path / collapsed sections
         versioning.py              # parses "_v###" filename versions
         annotations.py             # renders Kitsu drawovers (Fabric.js shapes) locally
         vendor/
@@ -407,31 +410,59 @@ production doesn't define one.
 
 ### Publish Capture: full-scene video export
 
-The Publish button above exports a single frame. For a full-scene H.264
-MP4 of your current playback range, published to Kitsu as a new
-revision, use **Kitsu → Publish Capture** in the main menu.
+The Publish button above exports a single frame. For an H.264 MP4 of a
+frame range — with the shot camera, the render resolution, the
+viewport's color management, the timeline sound and optional burn-ins —
+published to Kitsu as a new revision, use **Kitsu → Publish Capture** in
+the main menu. It works the same way as in the other Kitsu DCC plugins
+(the Blender plugin was the pilot): `capture_job.py`, `ffmpeg_encode.py`,
+`capture_burnins.py` and the dialog `capture_ui.py` are shared, unchanged
+copies.
 
 1. **Requirements**: the panel must already be open, logged in, and have
    a task detected (Publish Capture reuses that state rather than asking
-   you to log in again), and the scene must be saved. **`ffmpeg` must be
-   on your system PATH** — Maya's own `playblast` command can't produce
-   H.264/MP4 directly on modern installs (that used to rely on
-   QuickTime, long discontinued on Windows and not bundled on macOS
-   either), so this renders a PNG sequence via `playblast` and encodes it
-   with `ffmpeg`. Most studios already have `ffmpeg` installed for
-   exactly this; if it's missing, the error message says so explicitly
-   rather than failing deep inside Maya's own codecs. Get it from
+   you to log in again), the scene must be saved, and a viewport must be
+   visible. **ffmpeg is required**: Maya's `playblast` only writes AVI or
+   image sequences, not H.264/MP4. Publish Capture uses the ffmpeg set in
+   the panel's **ffmpeg** field (an executable or its folder), else the
+   one on the system PATH; any ffmpeg with libx264 or libopenh264 works.
+   Without one, a message says so before anything starts. Get it from
    [ffmpeg.org](https://ffmpeg.org/) if you don't have it.
-2. A small dialog asks for a **task status** and a **comment**, the same
-   two fields the panel's own Publish section asks for.
-3. The full current playback range (Range Slider min/max) is captured at
-   the scene's frame rate, encoded to H.264, and saved locally, then
-   **published to Kitsu as a new revision** on the detected task with the
-   status/comment from the dialog — the video shows up in the task's
-   version history exactly like the single-frame Publish button's PNG
-   does. If the upload itself fails (e.g. a dropped connection), the
-   video stays on disk and the error message says exactly where, so nothing
-   is lost — only the exported file is deleted or wasted.
+2. The **Publish Capture dialog** shows:
+   - **Status** and **Comment** for the new revision.
+   - **Frames**: start/end, filled in from the playback range (Range
+     Slider min/max) and changeable for this capture only; **Scene
+     Range** puts the scene's range back.
+   - What will be captured: the camera, the resolution (render settings)
+     and frame rate, the color management view, the audio and the
+     encoder. The camera is, per frame, the Camera Sequencer shot's
+     camera when the scene has shots; else the camera the viewport looks
+     through, unless it is a default persp/top/front/side camera; else
+     the scene's only renderable (or only) non-default camera; else the
+     viewport as it is framed.
+   - **Create burn-ins**: a bar at the bottom of the video with the file
+     name on the left and a frame counter (`1012 / 1100`) on the right.
+     Edit `capture_burnins.py` to change the text, font or look.
+   - The output file name, and a warning when this version is already
+     published on Kitsu.
+3. **Capture & Publish** asks before overwriting an existing local file
+   or Kitsu preview of the same version (confirming replaces the file and
+   deletes the old Kitsu preview after the new video encoded
+   successfully). The dialog then shows the current step and a progress
+   bar with **Cancel**. Each frame is an offscreen playblast at the
+   render resolution with grid, HUD, manipulators, rig controls, cameras,
+   lights and selection highlight hidden; the panel's camera, those
+   display settings, the cameras' overscan/gate display and the current
+   frame are put back afterwards.
+4. **Audio** comes from the time slider's sound (or the scene's only
+   audio node), cut to the captured range including its offset. Only
+   WAV sound files are supported; the dialog says when a sound is left
+   out.
+5. The video is encoded to `<scene folder>/capture/` and **published to
+   Kitsu as a new revision** on the detected task. If the upload itself
+   fails, the video stays on disk and the result says where. The result
+   page has an **Open Folder** button, and the panel's comments refresh
+   to show the new revision.
 
 **Output**: saved as `<scene folder>/capture/<name>.mp4`. The file name
 follows:
@@ -454,7 +485,7 @@ separate first/last name set.
 Naming conventions are one of the most studio-specific parts of a
 pipeline, so this is kept in its own small function — swap
 `capture_naming.py`'s `build_capture_filename` if yours differs, without
-touching the render/encode/upload logic in `publish_capture.py`.
+touching the capture/encode/upload logic.
 
 ### Drawover rendering limitations
 
@@ -470,8 +501,8 @@ rather than breaking the rest of the drawover.
 ## Notes on security
 
 The account password is never written to disk — only the server URL,
-email, project ID, and API token are persisted (via `QSettings`) across
-Maya restarts.
+email, project ID, API token and ffmpeg path are persisted (via
+`QSettings`) across Maya restarts.
 
 The API token field holds a **refresh token**, not your password: after
 logging in with email/password, this plugin saves the refresh token

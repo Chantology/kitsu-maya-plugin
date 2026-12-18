@@ -51,45 +51,17 @@ def _add_shelf_button(*_args):
 def _publish_capture(*_args):
     from kitsu_maya_plugin import panel, publish_capture
 
-    active_panel = panel.get_active_panel()
+    # Options, progress and the result all live in the capture dialog
+    # (kitsu_maya_plugin/capture_ui.py); only a reason it can't start is
+    # reported here.
     try:
-        publish_capture.ensure_ready(active_panel)
+        publish_capture.run_dialog(panel.get_active_panel())
     except publish_capture.PublishCaptureError as exc:
         cmds.confirmDialog(title="Kitsu", message=str(exc), button=["OK"])
-        return
-
-    try:
-        statuses = active_panel.session.all_task_statuses(active_panel.project)
     except Exception as exc:
         cmds.confirmDialog(
-            title="Kitsu",
-            message=f"Could not load task statuses: {exc}",
-            button=["OK"],
+            title="Kitsu", message=f"Publish Capture failed: {exc}", button=["OK"]
         )
-        return
-
-    from kitsu_maya_plugin.capture_dialog import prompt_for_status_and_comment
-
-    prompted = prompt_for_status_and_comment(statuses)
-    if prompted is None:
-        return  # cancelled, or no status available to select
-    task_status, comment = prompted
-
-    try:
-        output_path = publish_capture.run(active_panel, task_status, comment)
-    except publish_capture.PublishCaptureError as exc:
-        cmds.confirmDialog(title="Kitsu", message=str(exc), button=["OK"])
-        return
-    except Exception as exc:
-        cmds.confirmDialog(
-            title="Kitsu", message=f"Capture export failed: {exc}", button=["OK"]
-        )
-        return
-    cmds.confirmDialog(
-        title="Kitsu",
-        message=f"Capture published to Kitsu and saved to:\n{output_path}",
-        button=["OK"],
-    )
 
 
 def initializePlugin(plugin):

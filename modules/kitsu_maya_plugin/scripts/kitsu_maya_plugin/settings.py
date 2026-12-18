@@ -1,9 +1,9 @@
 """Persisted connection settings for the Kitsu/Zou plugin.
 
 Everything here is safe to write to disk in plain text (server URL, email,
-project id, optional API token). The account password is intentionally never
-part of this module — it only ever lives in memory for the current Maya
-session.
+project id, optional API token, optional ffmpeg path). The account
+password is intentionally never part of this module — it only ever lives
+in memory for the current Maya session.
 """
 
 import hashlib
@@ -13,7 +13,7 @@ from .qt import QSettings
 _ORG = "Kitsu"
 _APP = "MayaPlugin"
 
-_KEYS = ("server_url", "email", "project_id", "api_token")
+_KEYS = ("server_url", "email", "project_id", "api_token", "ffmpeg_path")
 
 
 def load():

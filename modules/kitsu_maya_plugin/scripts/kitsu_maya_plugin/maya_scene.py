@@ -14,7 +14,6 @@ host-agnostic:
 
 import glob
 import os
-import re
 import shutil
 import tempfile
 
@@ -43,7 +42,7 @@ def playback_start():
 
 def playback_range():
     """(start, end) frames of the current playback range, inclusive —
-    what a full-scene capture (see capture_viewport_sequence) covers."""
+    what Publish Capture (maya_capture.py) covers by default."""
     return (
         int(cmds.playbackOptions(query=True, minTime=True)),
         int(cmds.playbackOptions(query=True, maxTime=True)),
@@ -97,50 +96,6 @@ def capture_viewport(target_path):
         shutil.rmtree(capture_dir, ignore_errors=True)
 
     return target_path
-
-
-def capture_viewport_sequence(directory, start_frame, end_frame):
-    """Playblast the active viewport over [start_frame, end_frame] as a PNG
-    sequence into `directory`, for encoding into a full-scene video (see
-    video_export.encode_h264_mp4).
-
-    Returns (pattern, first_frame_number, frame_count): `pattern` is a
-    printf-style ('%0Nd') path ffmpeg can consume directly. The exact
-    zero-padding/numbering Maya's playblast writes for a frame range
-    isn't asserted upfront — instead the produced files are inspected
-    after the fact and the pattern built to match, so this doesn't depend
-    on a specific Maya version's playblast naming behavior holding true.
-    """
-    prefix = os.path.join(directory, "capture")
-    cmds.playblast(
-        filename=prefix,
-        format="image",
-        compression="png",
-        startTime=start_frame,
-        endTime=end_frame,
-        viewer=False,
-        showOrnaments=False,
-        percent=100,
-        quality=100,
-        framePadding=4,
-        forceOverwrite=True,
-    )
-    produced = sorted(glob.glob(prefix + ".*.*"))
-    if not produced:
-        raise MayaSceneError(
-            "Playblast produced no frames — make sure a viewport (model "
-            "panel) is visible and the playback range is valid."
-        )
-
-    match = re.search(r"\.(\d+)\.(\w+)$", os.path.basename(produced[0]))
-    if not match:
-        raise MayaSceneError(
-            f"Unexpected playblast output file name: {os.path.basename(produced[0])!r}"
-        )
-    first_number_str, ext = match.groups()
-    padding = len(first_number_str)
-    pattern = f"{prefix}.%0{padding}d.{ext}"
-    return pattern, int(first_number_str), len(produced)
 
 
 def _active_camera():
